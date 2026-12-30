@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Amazon EPUB</title>
+  <style>
+    body { font-family: sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
+    form { display: grid; gap: 1rem; margin-bottom: 2rem; }
+    button { padding: 0.6rem 1rem; }
+    pre { background: #f4f4f4; padding: 1rem; overflow: auto; }
+    .actions { display: flex; gap: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Amazon EPUB</h1>
+  <form id="upload-form">
+    <label>CSV file <input id="csv-file" type="file" accept=".csv" required></label>
+    <label>Books to produce <input id="top-n" type="number" min="1" max="10" value="3"></label>
+    <button type="submit">Start workflow</button>
+  </form>
+  <div class="actions">
+    <button id="approve" disabled>Approve research</button>
+    <button id="reject" disabled>Reject research</button>
+  </div>
+  <h2>Run state</h2>
+  <pre id="state">No run selected.</pre>
+  <h2>Downloads</h2>
+  <div id="downloads"></div>
+  <script>
+    let currentRun = null;
+    const state = document.getElementById('state');
+    const downloads = document.getElementById('downloads');
+    const approve = document.getElementById('approve');
+    const reject = document.getElementById('reject');
+
+    function render(record) {
+      currentRun = record;
+      state.textContent = JSON.stringify(record, null, 2);
+      const waiting = record.status === 'awaiting_approval' || record.state?.status === 'awaiting_approval';
+      approve.disabled = !waiting;
+      reject.disabled = !waiting;
+      downloads.replaceChildren();
+      const files = record.result?.files || record.state?.files || [];
+      for (const file of files) {
+        const link = document.createElement('a');
+        link.href = `/runs/${record.run_id}/download/${file.epub_path.split('/').pop()}`;
+        link.textContent = `Download ${file.title}`;
+        link.style.display = 'block';
+        link.style.margin = '0.5rem 0';
+        downloads.appendChild(link);
+      }
+    }
+
+    document.getElementById('upload-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const body = new FormData();
+      body.append('csv_file', document.getElementById('csv-file').files[0]);
+      body.append('top_n', document.getElementById('top-n').value);
+      const response = await fetch('/runs', { method: 'POST', body });
+      render(await response.json());
+      if (response.ok) poll();
+    });
+
+    async function poll() {
+      if (!currentRun) return;
+      const response = await fetch(`/runs/${currentRun.run_id}`);
+      const record = await response.json();
+      render(record);
+      if (!['completed', 'failed', 'rejected', 'no_candidates', 'approval_timeout'].includes(record.status)) {
+        setTimeout(poll, 3000);
+      }
+    }
+
+    approve.addEventListener('click', async () => {
+      const response = await fetch(`/runs/${currentRun.run_id}/approve`, { method: 'POST' });
+      render(await response.json());
+      poll();
+    });
+
+    reject.addEventListener('click', async () => {
+      const response = await fetch(`/runs/${currentRun.run_id}/reject`, { method: 'POST' });
+      render(await response.json());
+    });
+  </script>
+</body>
+</html>

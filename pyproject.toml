@@ -10,7 +10,7 @@ dependencies = [
     "uvicorn>=0.30",
     "pydantic>=2.9",
     "python-multipart>=0.0.9",
-    "ebooklib>=0.18",
+    "ebooklib>=0.21",
     "Pillow>=10.4",
 ]
 
@@ -31,6 +31,10 @@ packages = ["src/amazonepub"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
-line-length = 100
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
